@@ -1,0 +1,2154 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wildfire Monitor - Davis, CA</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; overflow: hidden; height: 100vh; width: 100vw; }
+
+  /* Map */
+  #map { width: 100%; height: 100%; z-index: 0; }
+
+  /* Top-left dropdown bar */
+  .top-left-bar {
+    position: absolute; top: 16px; left: 16px; z-index: 1000;
+    display: flex; gap: 8px;
+  }
+  .dropdown-wrapper { position: relative; }
+  .dropdown-btn {
+    background: rgba(255,255,255,.92); border: none; border-radius: 10px;
+    padding: 8px 18px; font-size: 14px; font-weight: 500; cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12); display: flex; align-items: center; gap: 6px;
+    backdrop-filter: blur(8px);
+  }
+  .dropdown-btn::after { content: 'v'; font-size: 11px; opacity: .6; }
+  .dropdown-menu {
+    display: none; position: absolute; top: calc(100% + 6px); left: 0;
+    background: rgba(255,255,255,.95); border-radius: 12px; min-width: 180px;
+    box-shadow: 0 4px 20px rgba(0,0,0,.15); overflow: hidden;
+    backdrop-filter: blur(12px);
+  }
+  .dropdown-menu.show { display: block; }
+  .dropdown-menu a {
+    display: block; padding: 11px 18px; color: #333; text-decoration: none;
+    font-size: 14px; transition: background .15s;
+  }
+  .dropdown-menu a:hover { background: rgba(0,0,0,.06); }
+  .dropdown-menu a.active { font-weight: 600; color: #e05a33; }
+
+  /* Top-right overlay toggles */
+  .overlay-bar {
+    position: absolute; top: 16px; right: 16px; z-index: 1000;
+    display: flex; gap: 6px;
+  }
+  .overlay-btn {
+    background: rgba(255,255,255,.92); border: none; border-radius: 12px;
+    padding: 10px 14px; font-size: 12px; cursor: pointer; text-align: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12); min-width: 68px;
+    backdrop-filter: blur(8px); transition: all .2s; display: flex; flex-direction: column;
+    align-items: center; gap: 4px;
+  }
+  .overlay-btn .icon { font-size: 20px; }
+  .overlay-btn.active { background: rgba(230, 90, 50, .18); color: #c0392b; box-shadow: 0 2px 12px rgba(230,90,50,.25); }
+  .overlay-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+  .overlay-btn .status { font-size: 10px; opacity: .6; }
+
+  /* News panel (bottom-left) */
+  .news-panel {
+    position: absolute; bottom: 24px; left: 16px; z-index: 1000;
+    background: rgba(255,255,255,.93); border-radius: 16px; padding: 18px 20px;
+    width: 310px; box-shadow: 0 4px 24px rgba(0,0,0,.13);
+    backdrop-filter: blur(12px);
+  }
+  .news-panel h3 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px;
+    color: #c0392b; margin-bottom: 12px; font-weight: 700;
+  }
+  .news-item {
+    padding: 10px 0; border-top: 1px solid rgba(0,0,0,.07);
+    font-size: 13.5px; color: #333; line-height: 1.45;
+  }
+  .news-item:first-of-type { border-top: none; }
+  .news-time { font-size: 11px; color: #999; margin-top: 3px; }
+
+  /* Right info panel */
+  .right-panel {
+    position: absolute; bottom: 24px; right: 16px; z-index: 1000;
+    display: flex; flex-direction: column; gap: 12px; width: 300px;
+  }
+  .card {
+    background: rgba(255,255,255,.93); border-radius: 16px; padding: 18px 20px;
+    box-shadow: 0 4px 24px rgba(0,0,0,.13); backdrop-filter: blur(12px);
+  }
+  .card h3 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px;
+    color: #555; margin-bottom: 14px; font-weight: 700;
+  }
+
+  /* Forecast */
+  .forecast-row { display: flex; justify-content: space-between; text-align: center; }
+  .forecast-day { flex: 1; }
+  .forecast-day .day { font-size: 12px; font-weight: 600; color: #555; margin-bottom: 6px; }
+  .forecast-day .weather-icon { font-size: 22px; margin-bottom: 4px; }
+  .forecast-day .temps { font-size: 12px; color: #444; }
+  .forecast-day .temps .high { font-weight: 600; }
+  .forecast-day .temps .low { color: #999; }
+
+  /* AQI */
+  .aqi-display { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+  .aqi-number { font-size: 48px; font-weight: 700; color: #27ae60; }
+  .aqi-label { font-size: 18px; color: #27ae60; font-weight: 500; }
+  .aqi-bar {
+    height: 8px; border-radius: 4px; width: 100%;
+    background: linear-gradient(to right, #27ae60 0%, #27ae60 20%, #f1c40f 20%, #f1c40f 40%,
+      #e67e22 40%, #e67e22 60%, #e74c3c 60%, #e74c3c 80%, #8e44ad 80%, #8e44ad 100%);
+  }
+  .aqi-indicator {
+    width: 6px; height: 14px; background: #333; border-radius: 3px;
+    margin-left: 16%; margin-top: -11px; position: relative;
+  }
+
+  /* Fire risk heat overlay */
+  .fire-overlay {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 450;
+    background:
+      radial-gradient(ellipse 600px 500px at 8% 45%, rgba(200,50,20,.55) 0%, transparent 70%),
+      radial-gradient(ellipse 500px 400px at 25% 70%, rgba(200,50,20,.45) 0%, transparent 65%),
+      radial-gradient(ellipse 400px 350px at 85% 25%, rgba(200,50,20,.35) 0%, transparent 60%),
+      radial-gradient(ellipse 350px 300px at 15% 15%, rgba(200,50,20,.40) 0%, transparent 55%),
+      radial-gradient(ellipse 300px 250px at 92% 75%, rgba(200,50,20,.30) 0%, transparent 55%),
+      radial-gradient(ellipse 700px 500px at 35% 30%, rgba(180,60,20,.20) 0%, transparent 60%);
+    mix-blend-mode: multiply;
+    transition: opacity .4s;
+  }
+  .fire-overlay.hidden { opacity: 0; }
+  /* Live wind field (particle streamlines) */
+  .wind-canvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 460; display: none;
+    opacity: .86;
+  }
+  .wind-canvas.show { display: block; }
+  .wind-hud {
+    position: absolute; top: 90px; right: 16px; z-index: 1001;
+    width: 210px; display: none;
+    background: var(--ui-bg-strong); border: 1px solid var(--ui-bd);
+    border-radius: 14px; padding: 12px 14px;
+    box-shadow: var(--ui-shadow-lg); backdrop-filter: blur(10px);
+    font-size: 12px; color: var(--ui-text);
+  }
+  .wind-hud.show { display: block; }
+  .wind-hud h4 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 1px;
+    margin-bottom: 8px; color: var(--ui-accent);
+  }
+  .wind-hud-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 2px 0;
+  }
+  .wind-hud-row strong { font-size: 13px; color: #f6fbff; }
+  .wind-scale {
+    margin-top: 8px; height: 6px; border-radius: 999px;
+    background: linear-gradient(to right, #5b8ee5, #7ca8eb, #f0b061, #ef8f4e);
+  }
+  .wind-hud-time {
+    margin-top: 8px; font-size: 11px; color: var(--ui-muted);
+  }
+  /* Toast notification */
+  .toast {
+    position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+    background: rgba(40,40,40,.92); color: #fff; padding: 12px 28px;
+    border-radius: 12px; font-size: 14px; z-index: 9999;
+    opacity: 0; transition: opacity .3s; pointer-events: none;
+    backdrop-filter: blur(8px);
+  }
+  .toast.show { opacity: 1; }
+
+  /* UI theme override for prototype readability */
+  :root {
+    --ui-bg: rgba(14, 19, 28, 0.78);
+    --ui-bg-strong: rgba(11, 16, 24, 0.88);
+    --ui-bd: rgba(255,255,255,.13);
+    --ui-text: #e7edf6;
+    --ui-muted: #9fb0c4;
+    --ui-accent: #f5a34a;
+    --ui-accent-soft: rgba(245,163,74,.22);
+    --ui-chip-text: #ffd3a9;
+    --ui-shadow: 0 8px 22px rgba(0,0,0,.30);
+    --ui-shadow-lg: 0 10px 26px rgba(0,0,0,.32);
+  }
+  .top-left-bar { align-items: center; flex-wrap: wrap; }
+  .top-search-wrap {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--ui-bg-strong);
+    border: 1px solid var(--ui-bd);
+    border-radius: 12px; padding: 6px;
+    box-shadow: var(--ui-shadow);
+    backdrop-filter: blur(10px);
+  }
+  .search-input {
+    width: 320px; max-width: 42vw;
+    background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.16);
+    color: var(--ui-text);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 13px;
+    outline: none;
+  }
+  .search-input::placeholder { color: var(--ui-muted); }
+  .icon-btn {
+    border: 1px solid rgba(255,255,255,.16);
+    background: rgba(255,255,255,.09);
+    color: var(--ui-text);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 12px; cursor: pointer;
+    min-width: 84px;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,.14); }
+
+  .dropdown-btn {
+    background: var(--ui-bg);
+    border: 1px solid var(--ui-bd);
+    color: var(--ui-text);
+    box-shadow: var(--ui-shadow);
+    font-size: 13px; padding: 8px 14px;
+  }
+  .dropdown-menu {
+    background: rgba(14,20,30,.94);
+    border: 1px solid var(--ui-bd);
+    box-shadow: 0 8px 22px rgba(0,0,0,.34);
+  }
+  .dropdown-menu a { color: var(--ui-text); }
+  .dropdown-menu a:hover { background: rgba(255,255,255,.08); }
+  .dropdown-menu a.active { color: var(--ui-accent); }
+
+  .overlay-btn {
+    background: var(--ui-bg);
+    border: 1px solid var(--ui-bd);
+    color: var(--ui-text);
+    box-shadow: var(--ui-shadow);
+  }
+  .left-info-zone {
+    position: absolute;
+    left: 16px;
+    bottom: 24px;
+    z-index: 1002;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .overlay-bar {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .overlay-bar .overlay-btn {
+    min-width: 146px;
+    justify-content: flex-start;
+    align-items: center;
+    flex-direction: row;
+    gap: 9px;
+    border-radius: 999px;
+    padding: 6px 12px 6px 6px;
+    text-align: left;
+    font-size: 13px;
+  }
+  .overlay-bar .overlay-btn .icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255,255,255,.14);
+    color: var(--ui-chip-text);
+    font-size: 13px;
+    flex: 0 0 auto;
+  }
+  .overlay-bar .overlay-btn .status { display: none; }
+  .overlay-btn.active {
+    background: var(--ui-accent-soft);
+    border-color: rgba(245,163,74,.46);
+    color: #ffe2c4;
+    box-shadow: 0 6px 18px rgba(245,163,74,.18);
+  }
+  .overlay-bar .overlay-btn.active {
+    background: rgba(245,163,74,.84);
+    border-color: rgba(245,163,74,.95);
+    color: #fffaf3;
+  }
+  .overlay-bar .overlay-btn.active .icon {
+    background: rgba(0,0,0,.16);
+    color: #fff;
+  }
+  .overlay-btn .status { color: var(--ui-muted); }
+
+  .news-panel {
+    position: static;
+    background: var(--ui-bg-strong);
+    border: 1px solid var(--ui-bd);
+    width: 330px;
+    box-shadow: var(--ui-shadow-lg);
+  }
+  .news-panel h3 { color: var(--ui-accent); margin-bottom: 8px; }
+  .news-sub { font-size: 11px; color: var(--ui-muted); margin-bottom: 8px; }
+  .news-item {
+    display: grid; grid-template-columns: 1fr auto;
+    gap: 8px;
+    border-top-color: rgba(255,255,255,.10);
+    color: var(--ui-text);
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .news-time { color: var(--ui-muted); }
+  .fire-chip {
+    font-size: 11px; border-radius: 999px;
+    padding: 2px 7px;
+    border: 1px solid rgba(255,255,255,.16);
+    color: var(--ui-chip-text);
+    background: var(--ui-accent-soft);
+    align-self: start;
+  }
+
+  .card {
+    background: var(--ui-bg-strong);
+    border: 1px solid var(--ui-bd);
+    box-shadow: var(--ui-shadow-lg);
+  }
+  .fire-list-card .fw-item {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    border-top: 1px solid rgba(255,255,255,.10);
+    padding: 8px 0;
+    color: var(--ui-text);
+    font-size: 13px;
+  }
+  .fire-list-card .fw-item:first-of-type { border-top: none; }
+  .fw-meta { font-size: 11px; color: var(--ui-muted); margin-top: 2px; }
+  .risk-chip {
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.16);
+    padding: 2px 7px;
+    font-size: 11px;
+    color: var(--ui-chip-text);
+    background: var(--ui-accent-soft);
+    align-self: start;
+  }
+  .card h3 { color: var(--ui-muted); }
+  .forecast-row { gap: 8px; }
+  .forecast-day { min-width: 0; }
+  .forecast-day .weather-icon {
+    color: #e8eef7;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: .4px;
+  }
+  .forecast-day .day { color: #cbd5e1; }
+  .forecast-day .temps { color: #e4eaf2; }
+  .forecast-day .temps .low { color: var(--ui-muted); }
+  .aqi-indicator { background: #dbe4ee; }
+  .right-panel { width: 340px; }
+  .left-info-zone,
+  .right-panel { bottom: 88px; }
+
+  .forecast-timeline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    z-index: 1004;
+    background: var(--ui-bg-strong);
+    border-top: 1px solid var(--ui-bd);
+    border-radius: 0;
+    box-shadow: 0 -4px 14px rgba(0,0,0,.22);
+    backdrop-filter: blur(7px);
+    padding: 5px 12px 6px;
+    color: #e8edf7;
+    pointer-events: none;
+  }
+  .timeline-top {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    margin-bottom: 3px;
+    pointer-events: auto;
+  }
+  .timeline-focus {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 11px;
+    color: #e9eff9;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-shadow: 0 1px 2px rgba(0,0,0,.52);
+    background: var(--ui-bg);
+    border: 1px solid var(--ui-bd);
+    border-radius: 999px;
+    padding: 3px 9px;
+    line-height: 1.2;
+  }
+  .timeline-time {
+    font-size: 10px;
+    color: #eef4ff;
+    white-space: nowrap;
+    opacity: 0.96;
+    text-shadow: 0 1px 2px rgba(0,0,0,.52);
+    background: var(--ui-bg);
+    border: 1px solid var(--ui-bd);
+    border-radius: 999px;
+    padding: 3px 9px;
+    line-height: 1.2;
+  }
+  .timeline-jump-btn {
+    border: 1px solid var(--ui-bd);
+    background: var(--ui-bg);
+    color: #f5f8ff;
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
+    transition: background .18s, border-color .18s;
+    box-shadow: 0 4px 10px rgba(0,0,0,.16);
+  }
+  .timeline-jump-btn:hover:not(:disabled) {
+    background: rgba(18, 25, 37, 0.94);
+    border-color: rgba(255,255,255,.25);
+  }
+  .timeline-jump-btn:disabled {
+    opacity: .45;
+    cursor: default;
+  }
+  .timeline-track-wrap {
+    position: relative;
+    padding: 3px 0 2px;
+    pointer-events: auto;
+  }
+  .timeline-slider {
+    width: 100%;
+    appearance: none;
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(to right, rgba(245,163,74,.92) 0%, rgba(245,163,74,.68) 42%, rgba(110,145,212,.35) 70%, rgba(103,136,200,.52) 100%);
+    outline: none;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.09), 0 2px 7px rgba(0,0,0,.16);
+  }
+  .timeline-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.94);
+    background: #ffffff;
+    box-shadow: 0 0 0 2px rgba(22, 28, 38, .38), 0 0 0 4px rgba(255,255,255,.15);
+    cursor: grab;
+  }
+  .timeline-slider::-moz-range-thumb {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.94);
+    background: #ffffff;
+    box-shadow: 0 0 0 2px rgba(22, 28, 38, .38), 0 0 0 4px rgba(255,255,255,.15);
+    cursor: grab;
+  }
+  .timeline-ticks {
+    display: grid;
+    grid-template-columns: repeat(17, minmax(0, 1fr));
+    align-items: end;
+    gap: 0;
+    margin-top: 1px;
+    pointer-events: none;
+  }
+  .timeline-ticks span {
+    justify-self: center;
+    width: 1px;
+    background: rgba(224, 233, 248, 0.45);
+  }
+  .timeline-ticks span.major { height: 7px; }
+  .timeline-ticks span.minor { height: 4px; opacity: .82; }
+  .timeline-now-marker {
+    position: absolute;
+    left: 50%;
+    top: -2px;
+    bottom: -2px;
+    width: 0;
+    pointer-events: none;
+    border-left: 1px dashed rgba(255,255,255,.55);
+  }
+  .timeline-now-marker span {
+    position: absolute;
+    left: 50%;
+    top: -12px;
+    transform: translateX(-50%);
+    font-size: 9px;
+    letter-spacing: .4px;
+    color: #edf3ff;
+    text-shadow: 0 1px 2px rgba(0,0,0,.58);
+    background: var(--ui-bg);
+    border: 1px solid var(--ui-bd);
+    border-radius: 999px;
+    padding: 1px 6px;
+  }
+  .timeline-scale {
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 0;
+    font-size: 9px;
+    color: #e0e9f8;
+    margin-top: 1px;
+    text-shadow: 0 1px 2px rgba(0,0,0,.58);
+    pointer-events: none;
+    opacity: 0.92;
+  }
+  .timeline-scale span {
+    text-align: center;
+    white-space: nowrap;
+    transform: translateX(0);
+  }
+  .timeline-scale span:first-child { text-align: left; }
+  .timeline-scale span:last-child { text-align: right; }
+
+  @media (max-width: 920px) {
+    .search-input { width: 180px; max-width: 45vw; }
+    .news-panel { width: 286px; }
+    .right-panel { width: 300px; }
+    .left-info-zone,
+    .right-panel { bottom: 118px; }
+    .left-info-zone {
+      left: 12px;
+      right: 12px;
+      gap: 8px;
+      align-items: flex-start;
+      flex-direction: column;
+    }
+    .overlay-bar {
+      width: 100%;
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+    .overlay-bar .overlay-btn { min-width: 120px; }
+    .forecast-timeline {
+      width: 100%;
+      bottom: 0;
+      padding: 5px 8px 6px;
+      border-radius: 0;
+    }
+    .timeline-top {
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .timeline-focus { width: 100%; }
+    .timeline-time { font-size: 9px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Map -->
+<div id="map"></div>
+
+<!-- Fire risk heat overlay -->
+<div class="fire-overlay hidden" id="fireOverlay"></div>
+
+<!-- Live wind particle layer -->
+<canvas class="wind-canvas" id="windCanvas"></canvas>
+<div class="wind-hud" id="windHud">
+  <h4>Live Wind</h4>
+  <div class="wind-hud-row"><span>Average</span><strong id="windAvg">-- mph</strong></div>
+  <div class="wind-hud-row"><span>Peak</span><strong id="windPeak">-- mph</strong></div>
+  <div class="wind-hud-row"><span>From</span><strong id="windDir">--</strong></div>
+  <div class="wind-scale" aria-hidden="true"></div>
+  <div class="wind-hud-time" id="windUpdated">Waiting for live data...</div>
+</div>
+
+<!-- Top-left dropdowns -->
+<div class="top-left-bar">
+  <div class="top-search-wrap">
+    <input class="search-input" type="text" placeholder="Search county, city, address..." />
+    <button class="icon-btn" onclick="showToast('Search UI only (prototype)')">Search</button>
+    <button class="icon-btn" onclick="showToast('Locate UI only (prototype)')">Locate Me</button>
+  </div>
+  <!-- Language -->
+  <div class="dropdown-wrapper">
+    <button class="dropdown-btn" onclick="toggleDropdown('langMenu')">Language</button>
+    <div class="dropdown-menu" id="langMenu">
+      <a href="#" class="active" onclick="selectLang(this,'English')">English</a>
+      <a href="#" onclick="selectLang(this,'Spanish')">Spanish</a>
+      <a href="#" onclick="selectLang(this,'Chinese')">Chinese</a>
+      <a href="#" onclick="selectLang(this,'Japanese')">Japanese</a>
+    </div>
+  </div>
+  <!-- Alarm Settings -->
+  <div class="dropdown-wrapper">
+    <button class="dropdown-btn" onclick="toggleDropdown('alarmMenu')">Alarm Settings</button>
+    <div class="dropdown-menu" id="alarmMenu">
+      <a href="#" onclick="showToast('Immediate alerts enabled');closeAll()">Immediate Alert</a>
+      <a href="#" onclick="showToast('Showing alert history');closeAll()">Alert History</a>
+    </div>
+  </div>
+  <!-- FAQ -->
+  <div class="dropdown-wrapper">
+    <button class="dropdown-btn" onclick="toggleDropdown('faqMenu')">FAQ</button>
+    <div class="dropdown-menu" id="faqMenu">
+      <a href="#" onclick="showToast('AQI measures air pollution level.');closeAll()">What is AQI?</a>
+      <a href="#" onclick="showToast('Colors: Red = high risk, White = low risk.');closeAll()">What do the colors mean?</a>
+      <a href="#" onclick="showToast('You can set alerts in Alarm Settings.');closeAll()">How to set alerts?</a>
+      <a href="#" onclick="showToast('Data sourced from EPA & local stations.');closeAll()">Where does data come from?</a>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom-left control list + news -->
+<div class="left-info-zone">
+  <div class="overlay-bar">
+    <button class="overlay-btn" id="btnFire" onclick="toggleOverlay('fire')">
+      <span class="icon">FR</span>Wildfire<span class="status" id="fireStatus">Off</span>
+    </button>
+    <button class="overlay-btn" id="btnFuelFake" onclick="showToast('Fuel layer UI only (prototype)')">
+      <span class="icon">FL</span>Fuel Overlay
+    </button>
+    <button class="overlay-btn" id="btnWeatherFake" onclick="showToast('Weather option UI only (prototype)')">
+      <span class="icon">WX</span>Weather
+    </button>
+    <button class="overlay-btn" id="btnAQI" onclick="toggleOverlay('aqi')">
+      <span class="icon">AQ</span>AQI<span class="status" id="aqiStatus">Off</span>
+    </button>
+    <button class="overlay-btn" id="btnWind" onclick="toggleOverlay('wind')">
+      <span class="icon">WD</span>Wind Dir/speed<span class="status" id="windStatus">Off</span>
+    </button>
+    <button class="overlay-btn" id="btnSat" onclick="toggleOverlay('satellite')">
+      <span class="icon">SAT</span>Satellite<span class="status" id="satStatus">Off</span>
+    </button>
+  </div>
+
+  <div class="news-panel">
+    <h3>Latest Local News</h3>
+    <div class="news-sub">Prototype news feed layout · Los Angeles region</div>
+    <div class="news-item">
+      <div>
+        New evacuation advisory for foothill communities
+        <div class="news-time">15 min ago</div>
+      </div>
+      <span class="fire-chip">Alert</span>
+    </div>
+    <div class="news-item">
+      <div>
+        Wind shift expected after sunset across LA Basin
+        <div class="news-time">28 min ago</div>
+      </div>
+      <span class="fire-chip">Weather</span>
+    </div>
+    <div class="news-item">
+      <div>
+        Additional crews staged near canyon access roads
+        <div class="news-time">42 min ago</div>
+      </div>
+      <span class="fire-chip">Ops</span>
+    </div>
+    <div class="news-item">
+      <div>
+        Air quality advisory extended for central LA
+        <div class="news-time">1 hr ago</div>
+      </div>
+      <span class="fire-chip">AQ</span>
+    </div>
+  </div>
+</div>
+
+<!-- Right panel -->
+<div class="right-panel">
+  <div class="card fire-list-card">
+    <h3>Nearby Wildfires</h3>
+    <div class="fw-item">
+      <div>
+        Palisades Fire
+        <div class="fw-meta">14 km NW · updated 12 min ago</div>
+      </div>
+      <span class="risk-chip">High</span>
+    </div>
+    <div class="fw-item">
+      <div>
+        Eaton Fire
+        <div class="fw-meta">23 km NE · updated 18 min ago</div>
+      </div>
+      <span class="risk-chip">Medium</span>
+    </div>
+    <div class="fw-item">
+      <div>
+        Hughes Fire
+        <div class="fw-meta">41 km N · updated 31 min ago</div>
+      </div>
+      <span class="risk-chip">Medium</span>
+    </div>
+  </div>
+  <!-- 5-Day Forecast -->
+  <div class="card">
+    <h3>5-Day Forecast</h3>
+    <div class="forecast-row">
+      <div class="forecast-day">
+        <div class="day">MON</div>
+        <div class="weather-icon">SUN</div>
+        <div class="temps"><span class="high">85F</span>/<span class="low">58F</span></div>
+      </div>
+      <div class="forecast-day">
+        <div class="day">TUE</div>
+        <div class="weather-icon">WND</div>
+        <div class="temps"><span class="high">88F</span>/<span class="low">60F</span></div>
+      </div>
+      <div class="forecast-day">
+        <div class="day">WED</div>
+        <div class="weather-icon">WND</div>
+        <div class="temps"><span class="high">82F</span>/<span class="low">55F</span></div>
+      </div>
+      <div class="forecast-day">
+        <div class="day">THU</div>
+        <div class="weather-icon">SUN</div>
+        <div class="temps"><span class="high">80F</span>/<span class="low">53F</span></div>
+      </div>
+      <div class="forecast-day">
+        <div class="day">FRI</div>
+        <div class="weather-icon">HAZE</div>
+        <div class="temps"><span class="high">83F</span>/<span class="low">56F</span></div>
+      </div>
+    </div>
+  </div>
+  <!-- Air Quality -->
+  <div class="card">
+    <h3>Current Air Quality</h3>
+    <div class="aqi-display">
+      <div class="aqi-number" id="aqiNumber">--</div>
+      <div class="aqi-label" id="aqiLabel">--</div>
+    </div>
+    <div class="aqi-bar"></div>
+    <div class="aqi-indicator" id="aqiIndicator"></div>
+  </div>
+</div>
+
+<!-- Forecast timeline -->
+<div class="forecast-timeline" id="forecastTimeline">
+  <div class="timeline-top">
+    <div class="timeline-focus" id="timelineFocusLabel">Click a wildfire to follow</div>
+    <div class="timeline-time" id="timelineSelectedTime">Now</div>
+    <button class="timeline-jump-btn" id="timelineJumpBtn" type="button" disabled>Jump to fire</button>
+  </div>
+  <div class="timeline-track-wrap">
+    <div class="timeline-now-marker"><span>Now</span></div>
+    <input class="timeline-slider" id="timelineSlider" type="range" min="-1000" max="1000" step="1" value="0" aria-label="Wildfire spread timeline">
+  </div>
+  <div class="timeline-ticks" id="timelineTicks"></div>
+  <div class="timeline-scale" id="timelineScale"></div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Scripts -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* Map init */
+const map = L.map('map', { zoomControl: false }).setView([38.5449, -121.7405], 12);
+
+// Pane stack: grayscale base -> NDVI/fuel -> AQI contours -> wildfire -> roads (optional) -> wind.
+map.createPane('basePane');
+map.getPane('basePane').style.zIndex = 200;
+map.getPane('basePane').style.filter = 'grayscale(100%) brightness(56%) contrast(120%)';
+map.createPane('vegPane');
+map.getPane('vegPane').style.zIndex = 250;
+map.getPane('vegPane').style.filter = 'saturate(112%) contrast(116%) brightness(110%)';
+map.getPane('vegPane').style.mixBlendMode = 'overlay';
+map.createPane('aqiPane');
+map.getPane('aqiPane').style.zIndex = 315;
+map.getPane('aqiPane').style.mixBlendMode = 'normal';
+map.getPane('aqiPane').style.filter = 'saturate(112%) contrast(104%)';
+map.createPane('firePerimeterHaloPane');
+map.getPane('firePerimeterHaloPane').style.zIndex = 329;
+map.createPane('firePerimeterPane');
+map.getPane('firePerimeterPane').style.zIndex = 332;
+map.createPane('fireIncidentPane');
+map.getPane('fireIncidentPane').style.zIndex = 338;
+map.createPane('roadsPane');
+map.getPane('roadsPane').style.zIndex = 360;
+map.getPane('roadsPane').style.filter = 'grayscale(100%) contrast(180%) brightness(78%)';
+
+const grayBaseLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+  pane: 'basePane',
+  attribution: '(c) Esri Light Gray Canvas',
+  maxZoom: 16
+}).addTo(map);
+
+const roadsLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
+  pane: 'roadsPane',
+  attribution: '(c) Esri Transportation',
+  opacity: 0.78,
+  maxZoom: 20
+});
+
+const SAT_TILE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+const satelliteLayer = L.tileLayer(SAT_TILE_URL, {
+  pane: 'basePane',
+  attribution: '(c) Esri World Imagery', maxZoom: 19
+});
+
+// 10m landcover service (single source for all zoom levels).
+const S2_LANDCOVER_IMAGE_SERVICE_URL = 'https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer';
+const FUEL_TILE_SIZE = 512;
+const FUEL_MAX_NATIVE_ZOOM = 14;
+const FUEL_OPACITY = {
+  crops: 0.39,
+  trees: 0.46,
+  rangelands: 0.24,
+  wetVeg: 0.19
+};
+
+function tileCoordsToBBox3857(coords, size) {
+  const nwPoint = coords.scaleBy(size);
+  const sePoint = nwPoint.add(size);
+  const nw = map.unproject(nwPoint, coords.z);
+  const se = map.unproject(sePoint, coords.z);
+  const nwM = L.CRS.EPSG3857.project(nw);
+  const seM = L.CRS.EPSG3857.project(se);
+  return `${nwM.x},${seM.y},${seM.x},${nwM.y}`;
+}
+
+function buildS2LandcoverTileUrl(bbox, width, height, rasterFunction) {
+  const p = new URLSearchParams({
+    bbox,
+    bboxSR: '3857',
+    imageSR: '3857',
+    size: `${width},${height}`,
+    format: 'png32',
+    transparent: 'true',
+    interpolation: 'RSP_NearestNeighbor',
+    renderingRule: JSON.stringify({ rasterFunction }),
+    f: 'image'
+  });
+  return `${S2_LANDCOVER_IMAGE_SERVICE_URL}/exportImage?${p.toString()}`;
+}
+
+function createFuelIsolateLayer(rasterFunction, opacity) {
+  const layer = L.gridLayer({
+    pane: 'vegPane',
+    tileSize: FUEL_TILE_SIZE,
+    opacity,
+    updateWhenIdle: true,
+    updateWhenZooming: false,
+    keepBuffer: 1,
+    updateInterval: 900,
+    minZoom: 6,
+    maxZoom: 19,
+    maxNativeZoom: FUEL_MAX_NATIVE_ZOOM
+  });
+
+  layer.createTile = function createFuelTile(coords, done) {
+    const tile = L.DomUtil.create('img', 'fuel10m-tile');
+    const size = this.getTileSize();
+    const bbox = tileCoordsToBBox3857(coords, size);
+
+    tile.alt = '';
+    tile.decoding = 'async';
+    tile.referrerPolicy = 'no-referrer';
+    tile.onload = () => done(null, tile);
+    tile.onerror = () => {
+      if (!this._warned) {
+        console.warn(`10m fuel layer load failed: ${rasterFunction}`);
+        this._warned = true;
+      }
+      done(null, tile);
+    };
+    tile.src = buildS2LandcoverTileUrl(bbox, size.x, size.y, rasterFunction);
+    return tile;
+  };
+
+  return layer;
+}
+
+// Keep a fixed function set across all zoom levels to avoid visual switching.
+const fuelCropsLayer = createFuelIsolateLayer('Isolate Crops for Visualization and Analysis', FUEL_OPACITY.crops);
+const fuelTreesLayer = createFuelIsolateLayer('Isolate Trees for Visualization and Analysis', FUEL_OPACITY.trees);
+const fuelRangelandsLayer = createFuelIsolateLayer('Isolate Rangelands Areas for Visualization and Analysis', FUEL_OPACITY.rangelands);
+const fuelWetVegLayer = createFuelIsolateLayer('Isolate Flooded Vegeation Areas for Visualization and Analysis', FUEL_OPACITY.wetVeg);
+let fuelLayerAddTimers = [];
+
+function clearFuelLayerAddTimers() {
+  fuelLayerAddTimers.forEach(t => clearTimeout(t));
+  fuelLayerAddTimers = [];
+}
+
+function setFuelLayersVisible(v) {
+  const layers = [fuelCropsLayer, fuelTreesLayer, fuelRangelandsLayer, fuelWetVegLayer];
+  clearFuelLayerAddTimers();
+  if (v) {
+    // Fast first paint: primary fuel classes first, then secondary classes.
+    fuelCropsLayer.addTo(map);
+    fuelTreesLayer.addTo(map);
+    fuelLayerAddTimers.push(setTimeout(() => { if (overlayState.satellite) fuelRangelandsLayer.addTo(map); }, 220));
+    fuelLayerAddTimers.push(setTimeout(() => { if (overlayState.satellite) fuelWetVegLayer.addTo(map); }, 430));
+  } else {
+    layers.forEach(layer => map.removeLayer(layer));
+  }
+}
+
+/* CA wildfire overlay (FIRIS/NIFC perimeters + WFIGS current incidents) */
+const FIRE_REFRESH_MS = 2 * 60 * 1000;
+const FIRE_MOVE_DEBOUNCE_MS = 450;
+const FIRE_BOUNDS_PAD = 0.05;
+const FIRE_ERROR_TOAST_COOLDOWN_MS = 25000;
+const FIRE_EMPTY_FC = { type: 'FeatureCollection', features: [] };
+const SYNC_MODE = 'la2025'; // 'current' | 'la2025'
+const SYNC_LOCAL_HOUR = '2025-01-07T15:00'; // Los Angeles outbreak-day sync time (PT)
+const FIRE_DATA_MODE = SYNC_MODE;
+const FIRE_LA_2025_VIEW = { center: [34.14, -118.45], zoom: 10 };
+const HOUR_MS = 60 * 60 * 1000;
+
+let firePerimeterHaloLayer = null;
+let firePerimeterLayer = null;
+let fireIncidentLayer = null;
+let fireFetchTimer = null;
+let fireRefreshTimer = null;
+let fireAbortController = null;
+let fireFetching = false;
+let fireLastErrorToastAt = 0;
+let fireLastSummary = '';
+let fireHistoryAutoCentered = false;
+
+const timelineFocusLabelEl = document.getElementById('timelineFocusLabel');
+const timelineJumpBtnEl = document.getElementById('timelineJumpBtn');
+const timelineSliderEl = document.getElementById('timelineSlider');
+const timelineTicksEl = document.getElementById('timelineTicks');
+const timelineScaleEl = document.getElementById('timelineScale');
+const timelineSelectedTimeEl = document.getElementById('timelineSelectedTime');
+const TIMELINE_SLIDER_MAX = 1000;
+const TIMELINE_MAJOR_MARKERS = 9;
+const TIMELINE_MINOR_TICKS = 17;
+const forecastTimelineState = {
+  focusedFire: null,
+  backwardHours: 24,
+  forwardHours: 24,
+  selectedOffsetHours: 0,
+  selectedTimeMs: Date.now()
+};
+
+function fireDateLabel(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 'Unknown';
+  const d = new Date(n);
+  if (Number.isNaN(d.getTime())) return 'Unknown';
+  return d.toLocaleString();
+}
+
+function safeTimeMs(v) {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  if (Number.isFinite(n)) {
+    const ms = n > 1e12 ? n : n * 1000;
+    if (Number.isFinite(ms) && ms > 0) return ms;
+  }
+  const d = new Date(v);
+  if (!Number.isNaN(d.getTime())) return d.getTime();
+  return null;
+}
+
+function formatTimelineDate(ms) {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return 'Unknown time';
+  return d.toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function formatTimelineOffsetLabel(hours) {
+  const rounded = Math.round(hours);
+  if (Math.abs(rounded) < 1) return 'Now';
+  return `${rounded > 0 ? '+' : ''}${rounded}h`;
+}
+
+function sliderValueToOffsetHours(sliderValue) {
+  const v = Number(sliderValue);
+  if (!Number.isFinite(v)) return 0;
+  if (v < 0) {
+    return (v / TIMELINE_SLIDER_MAX) * forecastTimelineState.backwardHours;
+  }
+  return (v / TIMELINE_SLIDER_MAX) * forecastTimelineState.forwardHours;
+}
+
+function offsetHoursToSliderValue(offsetHours) {
+  const h = Number(offsetHours) || 0;
+  if (h < 0) {
+    return Math.round((h / Math.max(1, forecastTimelineState.backwardHours)) * TIMELINE_SLIDER_MAX);
+  }
+  return Math.round((h / Math.max(1, forecastTimelineState.forwardHours)) * TIMELINE_SLIDER_MAX);
+}
+
+function renderTimelineMarkers() {
+  if (timelineTicksEl) {
+    timelineTicksEl.innerHTML = Array.from({ length: TIMELINE_MINOR_TICKS }, (_, i) => {
+      const cls = i % 2 === 0 ? 'major' : 'minor';
+      return `<span class="${cls}"></span>`;
+    }).join('');
+  }
+  if (!timelineScaleEl) return;
+
+  const labels = [];
+  const last = TIMELINE_MAJOR_MARKERS - 1;
+  for (let i = 0; i <= last; i += 1) {
+    const ratio = i / last;
+    const offset = ratio <= 0.5
+      ? -((0.5 - ratio) / 0.5) * forecastTimelineState.backwardHours
+      : ((ratio - 0.5) / 0.5) * forecastTimelineState.forwardHours;
+    labels.push(`<span>${formatTimelineOffsetLabel(offset)}</span>`);
+  }
+  timelineScaleEl.innerHTML = labels.join('');
+}
+
+function updateTimelineSelectionFromOffset(offsetHours, updateSlider = true) {
+  const minH = -forecastTimelineState.backwardHours;
+  const maxH = forecastTimelineState.forwardHours;
+  const clamped = Math.max(minH, Math.min(maxH, offsetHours));
+  const rounded = Math.round(clamped * 4) / 4;
+  forecastTimelineState.selectedOffsetHours = rounded;
+  forecastTimelineState.selectedTimeMs = Date.now() + (rounded * HOUR_MS);
+  if (updateSlider && timelineSliderEl) {
+    timelineSliderEl.value = String(offsetHoursToSliderValue(rounded));
+  }
+
+  const offsetText = rounded === 0
+    ? 'Now'
+    : `${rounded > 0 ? '+' : ''}${rounded.toFixed(2).replace(/\.00$/, '')}h`;
+  timelineSelectedTimeEl.textContent = `Time: ${formatTimelineDate(forecastTimelineState.selectedTimeMs)} (${offsetText})`;
+}
+
+function applyTimelineRange(startMs) {
+  const nowMs = Date.now();
+  const backwardHoursRaw = Math.max(24, Math.ceil((nowMs - startMs) / HOUR_MS));
+  forecastTimelineState.backwardHours = Math.max(1, backwardHoursRaw);
+  forecastTimelineState.forwardHours = 24;
+  renderTimelineMarkers();
+  updateTimelineSelectionFromOffset(0, true);
+}
+
+function getFireFeatureName(props = {}) {
+  return props.incident_name
+    || props.FIRE_NAME
+    || props.IncidentName
+    || props.incident_number
+    || props.INC_NUM
+    || 'Unnamed Fire';
+}
+
+function getFireFeatureStartMs(props = {}) {
+  const fromFeature = safeTimeMs(props.ALARM_DATE)
+    || safeTimeMs(props.FireDiscoveryDateTime)
+    || safeTimeMs(props.FireDiscoveryDateTime_dt)
+    || safeTimeMs(props.poly_DateCurrent)
+    || safeTimeMs(props.ModifiedOnDateTime_dt);
+  if (fromFeature) return Math.min(fromFeature, Date.now());
+  return Date.now() - (24 * HOUR_MS);
+}
+
+function focusFireForTimeline(feature, layer) {
+  const props = feature?.properties || {};
+  const name = getFireFeatureName(props);
+  const startMs = getFireFeatureStartMs(props);
+  let center = null;
+  if (layer?.getLatLng) center = layer.getLatLng();
+  else if (layer?.getBounds) {
+    const bounds = layer.getBounds();
+    if (bounds?.isValid?.()) center = bounds.getCenter();
+  }
+
+  forecastTimelineState.focusedFire = { name, startMs, center };
+  timelineFocusLabelEl.textContent = `Following: ${name}`;
+  timelineJumpBtnEl.disabled = !center;
+  applyTimelineRange(startMs);
+}
+
+function resetTimelineFocus() {
+  forecastTimelineState.focusedFire = null;
+  timelineFocusLabelEl.textContent = 'Click a wildfire to follow';
+  timelineJumpBtnEl.disabled = true;
+  forecastTimelineState.backwardHours = 24;
+  forecastTimelineState.forwardHours = 24;
+  renderTimelineMarkers();
+  updateTimelineSelectionFromOffset(0, true);
+}
+
+function firePerimeterStyle(feature) {
+  const p = feature?.properties || {};
+  const source = String(p.source || (p.YEAR_ ? 'HISTORICAL' : '')).toUpperCase();
+  const status = String(p.displayStatus || '').toLowerCase();
+  const inactive = status.includes('inactive') || status.includes('contained') || Number.isFinite(Number(p.CONT_DATE));
+
+  if (source === 'FIRIS') {
+    return {
+      color: inactive ? '#ef9d69' : '#ff5a35',
+      weight: inactive ? 1.8 : 2.5,
+      opacity: inactive ? 0.82 : 0.97,
+      fillColor: inactive ? '#e9a57b' : '#ff6a3d',
+      fillOpacity: inactive ? 0.07 : 0.14,
+      lineCap: 'round',
+      lineJoin: 'round'
+    };
+  }
+
+  return {
+    color: inactive ? '#f3af67' : '#ffb255',
+    weight: inactive ? 1.6 : 2.1,
+    opacity: inactive ? 0.78 : 0.92,
+    fillColor: '#f6b04f',
+    fillOpacity: inactive ? 0.06 : 0.10,
+    lineCap: 'round',
+    lineJoin: 'round'
+  };
+}
+
+function firePerimeterHaloStyle(feature) {
+  const p = feature?.properties || {};
+  const status = String(p.displayStatus || '').toLowerCase();
+  const inactive = status.includes('inactive') || status.includes('contained') || Number.isFinite(Number(p.CONT_DATE));
+
+  return {
+    color: inactive ? 'rgba(24, 15, 11, 0.50)' : 'rgba(28, 16, 10, 0.60)',
+    weight: inactive ? 4.2 : 5.8,
+    opacity: inactive ? 0.46 : 0.56,
+    fill: false,
+    interactive: false,
+    lineCap: 'round',
+    lineJoin: 'round'
+  };
+}
+
+function firePerimeterPopup(feature, layer) {
+  const p = feature?.properties || {};
+  const title = p.incident_name || p.FIRE_NAME || p.incident_number || p.INC_NUM || 'Unnamed Fire';
+  const source = p.source || (p.YEAR_ ? 'Historical CA' : 'Unknown');
+  const acres = Number(p.area_acres ?? p.GIS_ACRES);
+  const acresText = Number.isFinite(acres) ? `${acres.toLocaleString(undefined, { maximumFractionDigits: 0 })} acres` : 'Unknown size';
+  const status = p.displayStatus || (Number.isFinite(Number(p.CONT_DATE)) ? 'Contained/Closed' : 'Unknown');
+  const updated = fireDateLabel(p.poly_DateCurrent ?? p.ALARM_DATE);
+  const unit = p.UNIT_ID || '';
+  layer.bindPopup(`<b>${title}</b><br>Source: ${source}<br>Unit: ${unit}<br>Status: ${status}<br>Size: ${acresText}<br>Date: ${updated}`);
+  layer.on('click', () => focusFireForTimeline(feature, layer));
+}
+
+function fireIncidentMarker(feature, latlng) {
+  const p = feature?.properties || {};
+  const size = Number(p.IncidentSize);
+  const radius = Number.isFinite(size)
+    ? Math.max(4, Math.min(11, 4 + Math.log10(Math.max(1, size + 1)) * 2.2))
+    : 4.5;
+  return L.circleMarker(latlng, {
+    pane: 'fireIncidentPane',
+    radius,
+    color: '#fff4e8',
+    weight: 1,
+    fillColor: '#ff5331',
+    fillOpacity: 0.90
+  });
+}
+
+function fireIncidentPopup(feature, layer) {
+  const p = feature?.properties || {};
+  const name = p.IncidentName || 'Unnamed Incident';
+  const county = p.POOCounty || 'Unknown';
+  const size = Number(p.IncidentSize);
+  const sizeText = Number.isFinite(size) ? `${size.toLocaleString(undefined, { maximumFractionDigits: 1 })} acres` : 'Unknown size';
+  const contained = Number(p.PercentContained);
+  const containedText = Number.isFinite(contained) ? `${contained.toFixed(0)}%` : 'Unknown';
+  const discovered = fireDateLabel(p.FireDiscoveryDateTime);
+  layer.bindPopup(`<b>${name}</b><br>County: ${county}<br>Size: ${sizeText}<br>Contained: ${containedText}<br>Discovered: ${discovered}`);
+  layer.on('click', () => focusFireForTimeline(feature, layer));
+}
+
+function ensureFireLayers() {
+  if (!firePerimeterHaloLayer) {
+    firePerimeterHaloLayer = L.geoJSON(FIRE_EMPTY_FC, {
+      pane: 'firePerimeterHaloPane',
+      style: firePerimeterHaloStyle,
+      interactive: false
+    });
+  }
+  if (!firePerimeterLayer) {
+    firePerimeterLayer = L.geoJSON(FIRE_EMPTY_FC, {
+      pane: 'firePerimeterPane',
+      style: firePerimeterStyle,
+      onEachFeature: firePerimeterPopup
+    });
+  }
+  if (!fireIncidentLayer) {
+    fireIncidentLayer = L.geoJSON(FIRE_EMPTY_FC, {
+      pane: 'fireIncidentPane',
+      pointToLayer: fireIncidentMarker,
+      onEachFeature: fireIncidentPopup
+    });
+  }
+}
+
+function buildFireRequestUrl() {
+  const b = map.getBounds().pad(FIRE_BOUNDS_PAD);
+  const url = new URL('/api/ca-fire', window.location.origin);
+  url.searchParams.set('north', b.getNorth().toFixed(6));
+  url.searchParams.set('south', b.getSouth().toFixed(6));
+  url.searchParams.set('west', b.getWest().toFixed(6));
+  url.searchParams.set('east', b.getEast().toFixed(6));
+  url.searchParams.set('zoom', String(map.getZoom()));
+  url.searchParams.set('mode', FIRE_DATA_MODE);
+  return url.toString();
+}
+
+function applyFirePayload(payload) {
+  ensureFireLayers();
+  const perimeters = payload?.perimeters?.type === 'FeatureCollection' ? payload.perimeters : FIRE_EMPTY_FC;
+  const incidents = payload?.incidents?.type === 'FeatureCollection' ? payload.incidents : FIRE_EMPTY_FC;
+
+  firePerimeterHaloLayer.clearLayers();
+  firePerimeterLayer.clearLayers();
+  fireIncidentLayer.clearLayers();
+  firePerimeterHaloLayer.addData(perimeters);
+  firePerimeterLayer.addData(perimeters);
+  fireIncidentLayer.addData(incidents);
+
+  const pCount = perimeters.features?.length || 0;
+  const iCount = incidents.features?.length || 0;
+  const summary = `${pCount} perimeters, ${iCount} incidents`;
+  if (summary !== fireLastSummary) {
+    fireLastSummary = summary;
+    console.info(`[fire] ${summary}`);
+  }
+}
+
+function scheduleFireFetch(delay = FIRE_MOVE_DEBOUNCE_MS) {
+  clearTimeout(fireFetchTimer);
+  fireFetchTimer = setTimeout(() => {
+    fireFetchTimer = null;
+    if (overlayState.fire) fetchFireData();
+  }, delay);
+}
+
+async function fetchFireData() {
+  if (!overlayState.fire || fireFetching) return;
+  if (window.location.protocol === 'file:') {
+    showToast('Fire layer requires backend. Run `npm start` and open http://127.0.0.1:8787');
+    return;
+  }
+
+  fireFetching = true;
+  if (fireAbortController) fireAbortController.abort();
+  fireAbortController = new AbortController();
+
+  try {
+    const response = await fetch(buildFireRequestUrl(), {
+      signal: fireAbortController.signal,
+      cache: 'no-store'
+    });
+    const text = await response.text();
+    let payload = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch (_) {
+      payload = null;
+    }
+    if (!response.ok) {
+      throw new Error(payload?.error || `Fire API HTTP ${response.status}`);
+    }
+    applyFirePayload(payload || {});
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    console.warn('[fire] fetch failed:', err?.message || err);
+    if (Date.now() - fireLastErrorToastAt > FIRE_ERROR_TOAST_COOLDOWN_MS) {
+      showToast('Wildfire layer update delayed. Retrying...');
+      fireLastErrorToastAt = Date.now();
+    }
+  } finally {
+    fireFetching = false;
+  }
+}
+
+function startFireLayer() {
+  ensureFireLayers();
+  firePerimeterHaloLayer.addTo(map);
+  firePerimeterLayer.addTo(map);
+  fireIncidentLayer.addTo(map);
+  if (FIRE_DATA_MODE === 'la2025' && !fireHistoryAutoCentered) {
+    fireHistoryAutoCentered = true;
+    map.flyTo(FIRE_LA_2025_VIEW.center, FIRE_LA_2025_VIEW.zoom, { duration: 0.8 });
+    showToast('Showing Los Angeles major fires (January 2025)');
+  }
+  fetchFireData();
+  if (!fireRefreshTimer) {
+    fireRefreshTimer = setInterval(() => {
+      if (overlayState.fire) fetchFireData();
+    }, FIRE_REFRESH_MS);
+  }
+}
+
+function stopFireLayer() {
+  clearTimeout(fireFetchTimer);
+  if (fireAbortController) {
+    fireAbortController.abort();
+    fireAbortController = null;
+  }
+  if (fireRefreshTimer) {
+    clearInterval(fireRefreshTimer);
+    fireRefreshTimer = null;
+  }
+  if (firePerimeterHaloLayer) map.removeLayer(firePerimeterHaloLayer);
+  if (firePerimeterLayer) map.removeLayer(firePerimeterLayer);
+  if (fireIncidentLayer) map.removeLayer(fireIncidentLayer);
+  resetTimelineFocus();
+}
+
+/* AQI overlay (AirNow contour polygons, third-party map layer) */
+const AQI_BOUNDS_PAD = 0.12;
+const AQI_REFRESH_MS = 6 * 60 * 1000;
+const AQI_MOVE_DEBOUNCE_MS = 420;
+const AQI_FETCH_TIMEOUT_MS = 9000;
+const AQI_EMPTY_FC = { type: 'FeatureCollection', features: [] };
+
+const aqiNumberEl = document.getElementById('aqiNumber');
+const aqiLabelEl = document.getElementById('aqiLabel');
+const aqiIndicatorEl = document.getElementById('aqiIndicator');
+
+let aqiContourLayer = null;
+let aqiFetchTimer = null;
+let aqiRefreshTimer = null;
+let aqiAbortController = null;
+let aqiFetching = false;
+let aqiLastErrorToastAt = 0;
+
+function aqiCategoryFromCode(code) {
+  const n = Number(code);
+  if (n === 1) return { label: 'Good', color: '#27ae60', value: 35 };
+  if (n === 2) return { label: 'Moderate', color: '#f1c40f', value: 75 };
+  if (n === 3) return { label: 'Unhealthy SG', color: '#e67e22', value: 125 };
+  if (n === 4) return { label: 'Unhealthy', color: '#e74c3c', value: 175 };
+  if (n === 5) return { label: 'Very Unhealthy', color: '#8e44ad', value: 250 };
+  if (n === 6) return { label: 'Hazardous', color: '#7e0023', value: 350 };
+  return { label: 'Unknown', color: '#808b96', value: NaN };
+}
+
+function aqiContourStyle(feature) {
+  const code = Number(feature?.properties?.gridcode);
+  const c = aqiCategoryFromCode(code);
+  return {
+    pane: 'aqiPane',
+    stroke: false,
+    fillColor: c.color,
+    fillOpacity: code >= 4 ? 0.30 : 0.24,
+    interactive: false
+  };
+}
+
+function ensureAqiContourLayer() {
+  if (aqiContourLayer) return;
+  aqiContourLayer = L.geoJSON(AQI_EMPTY_FC, {
+    pane: 'aqiPane',
+    style: aqiContourStyle,
+    interactive: false
+  });
+}
+
+function updateAqiCardFromCodes(codes, sampleTimeText) {
+  if (!codes.length) {
+    aqiNumberEl.textContent = '--';
+    aqiLabelEl.textContent = 'No Data';
+    aqiLabelEl.style.color = '#808b96';
+    aqiNumberEl.style.color = '#808b96';
+    aqiIndicatorEl.style.marginLeft = '0%';
+    return;
+  }
+
+  const worstCode = Math.max(...codes);
+  const c = aqiCategoryFromCode(worstCode);
+  const shownValue = Number.isFinite(c.value) ? c.value : 0;
+  aqiNumberEl.textContent = Number.isFinite(c.value) ? `${Math.round(c.value)}` : '--';
+  aqiLabelEl.textContent = c.label;
+  aqiLabelEl.style.color = c.color;
+  aqiNumberEl.style.color = c.color;
+  const pct = Math.max(0, Math.min(100, (shownValue / 300) * 100));
+  aqiIndicatorEl.style.marginLeft = `calc(${pct}% - 3px)`;
+  if (sampleTimeText) {
+    aqiLabelEl.title = `Sample time: ${sampleTimeText}`;
+  }
+}
+
+function buildAqiRequestUrl() {
+  const b = map.getBounds().pad(AQI_BOUNDS_PAD);
+  const url = new URL('/api/air-quality', window.location.origin);
+  url.searchParams.set('north', b.getNorth().toFixed(4));
+  url.searchParams.set('south', b.getSouth().toFixed(4));
+  url.searchParams.set('west', b.getWest().toFixed(4));
+  url.searchParams.set('east', b.getEast().toFixed(4));
+  url.searchParams.set('zoom', String(map.getZoom()));
+  url.searchParams.set('mode', SYNC_MODE);
+  url.searchParams.set('at', SYNC_LOCAL_HOUR);
+  return url.toString();
+}
+
+function applyAqiPayload(payload) {
+  ensureAqiContourLayer();
+  const fc = payload?.contours?.type === 'FeatureCollection' ? payload.contours : AQI_EMPTY_FC;
+  const features = Array.isArray(fc.features) ? fc.features : [];
+  const nonGoodFeatures = features.filter((feature) => Number(feature?.properties?.gridcode) > 1);
+  aqiContourLayer.clearLayers();
+  if (nonGoodFeatures.length) {
+    aqiContourLayer.addData({ type: 'FeatureCollection', features: nonGoodFeatures });
+  }
+
+  const codes = [];
+  let sampleTime = '';
+  for (const feature of features) {
+    const code = Number(feature?.properties?.gridcode);
+    if (Number.isFinite(code)) codes.push(code);
+    if (!sampleTime && feature?.properties?.Timestamp) sampleTime = String(feature.properties.Timestamp);
+  }
+
+  updateAqiCardFromCodes(codes, sampleTime);
+}
+
+function scheduleAqiFetch(delayMs = AQI_MOVE_DEBOUNCE_MS) {
+  clearTimeout(aqiFetchTimer);
+  aqiFetchTimer = setTimeout(() => {
+    aqiFetchTimer = null;
+    if (overlayState.aqi) fetchAqiData();
+  }, delayMs);
+}
+
+async function fetchAqiData() {
+  if (!overlayState.aqi || aqiFetching) return;
+  if (window.location.protocol === 'file:') {
+    showToast('AQI requires backend. Run `npm start` and open http://127.0.0.1:8787');
+    return;
+  }
+
+  aqiFetching = true;
+  if (aqiAbortController) aqiAbortController.abort();
+  aqiAbortController = new AbortController();
+  const timeout = setTimeout(() => aqiAbortController.abort(), AQI_FETCH_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(buildAqiRequestUrl(), {
+      cache: 'no-store',
+      signal: aqiAbortController.signal
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      throw new Error(payload?.error || `AQI API HTTP ${response.status}`);
+    }
+    applyAqiPayload(payload);
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    console.warn('[aqi] fetch failed:', err?.message || err);
+    if (Date.now() - aqiLastErrorToastAt > 20000) {
+      showToast('AQI layer update delayed. Retrying...');
+      aqiLastErrorToastAt = Date.now();
+    }
+  } finally {
+    clearTimeout(timeout);
+    aqiFetching = false;
+  }
+}
+
+function setAqiVisible(v) {
+  ensureAqiContourLayer();
+  if (v) {
+    aqiContourLayer.addTo(map);
+    fetchAqiData();
+    if (!aqiRefreshTimer) {
+      aqiRefreshTimer = setInterval(() => {
+        if (overlayState.aqi) fetchAqiData();
+      }, AQI_REFRESH_MS);
+    }
+  } else {
+    map.removeLayer(aqiContourLayer);
+    clearTimeout(aqiFetchTimer);
+    if (aqiRefreshTimer) {
+      clearInterval(aqiRefreshTimer);
+      aqiRefreshTimer = null;
+    }
+    if (aqiAbortController) {
+      aqiAbortController.abort();
+      aqiAbortController = null;
+    }
+  }
+}
+
+/* Live wind field (Open-Meteo, no API key) */
+const windCanvas = document.getElementById('windCanvas');
+const windCtx = windCanvas.getContext('2d');
+const windHud = document.getElementById('windHud');
+const windLogPanel = document.getElementById('windLogPanel');
+const windAvgEl = document.getElementById('windAvg');
+const windPeakEl = document.getElementById('windPeak');
+const windDirEl = document.getElementById('windDir');
+const windUpdatedEl = document.getElementById('windUpdated');
+
+const WIND_GRID_COLS = 7;
+const WIND_GRID_ROWS = 5;
+const WIND_FALLBACK_COLS = 4;
+const WIND_FALLBACK_ROWS = 3;
+const WIND_GRID_PAD = 0.14;
+const WIND_REFRESH_MS = 5 * 60 * 1000;
+const WIND_MIN_FETCH_INTERVAL_MS = 2 * 60 * 1000;
+const WIND_RATE_LIMIT_BACKOFF_MS = 65 * 60 * 1000;
+const WIND_FETCH_TIMEOUT_MS = 9000;
+const WIND_TARGET_FPS = 30;
+const WIND_SPEED_FACTOR = 0.22;
+const WIND_PARTICLE_MIN = 220;
+const WIND_PARTICLE_MAX = 520;
+const WIND_PARTICLE_DENSITY = 5600;
+const WIND_FADE_ALPHA = 0.94;
+const WIND_BUCKETS = [
+  { max: 5, color: 'rgba(225, 236, 252, 0.20)', width: 2.1 },
+  { max: 10, color: 'rgba(210, 230, 255, 0.26)', width: 2.6 },
+  { max: 16, color: 'rgba(196, 223, 255, 0.34)', width: 3.1 },
+  { max: 23, color: 'rgba(180, 213, 255, 0.42)', width: 3.6 },
+  { max: 999, color: 'rgba(165, 202, 255, 0.50)', width: 4.2 }
+];
+
+let windField = null;
+let windParticles = [];
+let windAnimationId = null;
+let windFetchTimer = null;
+let windRefreshTimer = null;
+let windFetching = false;
+let windLastFetchedAt = 0;
+let windRetryBackoffMs = 15000;
+let windLastFrameTs = 0;
+let windLastErrorToastAt = 0;
+let windLogLines = [];
+let windNextFetchAt = 0;
+
+function resizeWindCanvas() {
+  const size = map.getSize();
+  const dpr = window.devicePixelRatio || 1;
+  windCanvas.width = Math.max(1, Math.floor(size.x * dpr));
+  windCanvas.height = Math.max(1, Math.floor(size.y * dpr));
+  windCanvas.style.width = `${size.x}px`;
+  windCanvas.style.height = `${size.y}px`;
+  windCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  windCtx.lineCap = 'round';
+  windCtx.lineJoin = 'round';
+  resetWindParticles();
+}
+
+function buildWindRequestGrid(bounds, rows = WIND_GRID_ROWS, cols = WIND_GRID_COLS) {
+  const padded = bounds.pad(WIND_GRID_PAD);
+  const north = padded.getNorth();
+  const south = padded.getSouth();
+  const west = padded.getWest();
+  const east = padded.getEast();
+  const latitudes = [];
+  const longitudes = [];
+
+  for (let r = 0; r < rows; r += 1) {
+    const y = rows === 1 ? 0 : (r / (rows - 1));
+    const lat = north - y * (north - south);
+    for (let c = 0; c < cols; c += 1) {
+      const x = cols === 1 ? 0 : (c / (cols - 1));
+      const lng = west + x * (east - west);
+      latitudes.push(lat.toFixed(4));
+      longitudes.push(lng.toFixed(4));
+    }
+  }
+
+  return { north, south, west, east, rows, cols, latitudes, longitudes };
+}
+
+function directionToVector(speedMph, directionDegFrom) {
+  const toRad = (((directionDegFrom + 180) % 360) * Math.PI) / 180;
+  return {
+    u: speedMph * Math.sin(toRad), // east-west
+    v: speedMph * Math.cos(toRad)  // north-south
+  };
+}
+
+function toCompass(deg) {
+  const labels = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  const normalized = ((deg % 360) + 360) % 360;
+  return labels[Math.round(normalized / 22.5) % 16];
+}
+
+function formatWindTime(rawTime) {
+  if (!rawTime) return 'unknown';
+  const date = new Date(rawTime);
+  if (Number.isNaN(date.getTime())) return rawTime;
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function pushWindLog(message, level = 'info') {
+  const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const line = { message: `[${stamp}] ${message}`, level };
+  windLogLines.push(line);
+  if (windLogLines.length > 12) windLogLines = windLogLines.slice(-12);
+
+  if (windLogPanel) {
+    windLogPanel.innerHTML = windLogLines.map(l => {
+      const cls = l.level === 'error' ? 'err' : l.level === 'warn' ? 'warn' : '';
+      return `<div class="${cls}">${l.message}</div>`;
+    }).join('');
+  }
+
+  if (level === 'error') console.error(message);
+  else if (level === 'warn') console.warn(message);
+  else console.info(message);
+}
+
+if (window.location.protocol === 'file:') {
+  pushWindLog('file:// mode detected; backend API is unavailable in this mode', 'warn');
+  setTimeout(() => {
+    showToast('Please run `npm start` and open http://127.0.0.1:8787');
+  }, 200);
+}
+
+function updateWindHudData() {
+  if (!windField) {
+    windAvgEl.textContent = '-- mph';
+    windPeakEl.textContent = '-- mph';
+    windDirEl.textContent = '--';
+    windUpdatedEl.textContent = 'Waiting for live data...';
+    return;
+  }
+
+  const toDeg = ((Math.atan2(windField.meanU, windField.meanV) * 180 / Math.PI) + 360) % 360;
+  const fromDeg = (toDeg + 180) % 360;
+  windAvgEl.textContent = `${windField.avgSpeed.toFixed(1)} mph`;
+  windPeakEl.textContent = `${windField.maxSpeed.toFixed(1)} mph`;
+  windDirEl.textContent = `${toCompass(fromDeg)} (${Math.round(fromDeg)}°)`;
+  windUpdatedEl.textContent = `Updated ${formatWindTime(windField.updatedAt)}`;
+}
+
+function updateWindHudVisibility() {
+  windHud.classList.toggle('show', overlayState.wind);
+  if (windLogPanel) windLogPanel.classList.toggle('show', overlayState.wind);
+}
+
+function randomLatLngInBounds(bounds) {
+  return {
+    lat: bounds.getSouth() + Math.random() * (bounds.getNorth() - bounds.getSouth()),
+    lng: bounds.getWest() + Math.random() * (bounds.getEast() - bounds.getWest())
+  };
+}
+
+function newWindParticle() {
+  const spawnBounds = map.getBounds().pad(0.08);
+  const ttl = 110 + Math.random() * 200;
+  const p = randomLatLngInBounds(spawnBounds);
+  return {
+    lat: p.lat,
+    lng: p.lng,
+    age: Math.random() * ttl,
+    ttl,
+    vx: 0,
+    vy: 0
+  };
+}
+
+function resetWindParticle(particle) {
+  const spawnBounds = map.getBounds().pad(0.08);
+  const p = randomLatLngInBounds(spawnBounds);
+  particle.lat = p.lat;
+  particle.lng = p.lng;
+  particle.age = 0;
+  particle.ttl = 110 + Math.random() * 200;
+  particle.vx = 0;
+  particle.vy = 0;
+}
+
+function resetWindParticles() {
+  const size = map.getSize();
+  const target = Math.max(WIND_PARTICLE_MIN, Math.min(WIND_PARTICLE_MAX, Math.round((size.x * size.y) / WIND_PARTICLE_DENSITY)));
+  windParticles = Array.from({ length: target }, () => newWindParticle());
+}
+
+function speedBucketIndex(speed) {
+  for (let i = 0; i < WIND_BUCKETS.length; i += 1) {
+    if (speed <= WIND_BUCKETS[i].max) return i;
+  }
+  return WIND_BUCKETS.length - 1;
+}
+
+function sampleWind(lat, lng) {
+  if (!windField) return null;
+  const { north, south, west, east, rows, cols, vectors } = windField;
+  if (lat > north || lat < south || lng < west || lng > east) return null;
+
+  const xNorm = (lng - west) / (east - west || 1);
+  const yNorm = (north - lat) / (north - south || 1);
+  const gx = xNorm * (cols - 1);
+  const gy = yNorm * (rows - 1);
+
+  const x0 = Math.floor(gx);
+  const y0 = Math.floor(gy);
+  const x1 = Math.min(cols - 1, x0 + 1);
+  const y1 = Math.min(rows - 1, y0 + 1);
+  const tx = gx - x0;
+  const ty = gy - y0;
+
+  const i00 = y0 * cols + x0;
+  const i10 = y0 * cols + x1;
+  const i01 = y1 * cols + x0;
+  const i11 = y1 * cols + x1;
+  const v00 = vectors[i00];
+  const v10 = vectors[i10];
+  const v01 = vectors[i01];
+  const v11 = vectors[i11];
+
+  const uTop = v00.u * (1 - tx) + v10.u * tx;
+  const uBottom = v01.u * (1 - tx) + v11.u * tx;
+  const vTop = v00.v * (1 - tx) + v10.v * tx;
+  const vBottom = v01.v * (1 - tx) + v11.v * tx;
+  const sTop = v00.speed * (1 - tx) + v10.speed * tx;
+  const sBottom = v01.speed * (1 - tx) + v11.speed * tx;
+
+  return {
+    u: uTop * (1 - ty) + uBottom * ty,
+    v: vTop * (1 - ty) + vBottom * ty,
+    speed: sTop * (1 - ty) + sBottom * ty
+  };
+}
+
+function scheduleWindFetch(delayMs = 0) {
+  clearTimeout(windFetchTimer);
+  const now = Date.now();
+  const elapsed = now - windLastFetchedAt;
+  const minDelay = windLastFetchedAt ? Math.max(0, WIND_MIN_FETCH_INTERVAL_MS - elapsed) : 0;
+  const gateDelay = Math.max(0, windNextFetchAt - now);
+  const wait = Math.max(delayMs, minDelay, gateDelay);
+  windNextFetchAt = now + wait;
+  windFetchTimer = setTimeout(() => {
+    windFetchTimer = null;
+    if (overlayState.wind) fetchWindData();
+  }, wait);
+}
+
+function setFallbackWindField() {
+  const grid = buildWindRequestGrid(map.getBounds(), WIND_FALLBACK_ROWS, WIND_FALLBACK_COLS);
+  const speed = 9;
+  const directionFrom = 300;
+  const { u, v } = directionToVector(speed, directionFrom);
+  const vectors = Array.from({ length: grid.rows * grid.cols }, () => ({ u, v, speed }));
+  windField = {
+    ...grid,
+    vectors,
+    avgSpeed: speed,
+    maxSpeed: speed,
+    meanU: u,
+    meanV: v,
+    updatedAt: new Date().toISOString()
+  };
+  updateWindHudData();
+  pushWindLog('using synthetic fallback field', 'warn');
+}
+
+async function requestWindRows(grid, tag = 'primary') {
+  if (window.location.protocol === 'file:') {
+    throw new Error('Backend proxy unavailable on file://. Run `npm start` then open http://127.0.0.1:8787');
+  }
+
+  const url = new URL('/api/wind-field', window.location.origin);
+  url.searchParams.set('north', grid.north.toFixed(4));
+  url.searchParams.set('south', grid.south.toFixed(4));
+  url.searchParams.set('west', grid.west.toFixed(4));
+  url.searchParams.set('east', grid.east.toFixed(4));
+  url.searchParams.set('rows', String(grid.rows));
+  url.searchParams.set('cols', String(grid.cols));
+  url.searchParams.set('mode', SYNC_MODE);
+  url.searchParams.set('at', SYNC_LOCAL_HOUR);
+  pushWindLog(`${tag} request grid ${grid.rows}x${grid.cols} (${grid.rows * grid.cols} pts)`);
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), WIND_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url.toString(), { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) {
+      let reason = '';
+      try {
+        const errPayload = await response.json();
+        reason = errPayload?.error || errPayload?.reason || '';
+      } catch (_) {
+        try { reason = await response.text(); } catch (_) {}
+      }
+      const err = new Error(reason ? `Wind backend HTTP ${response.status}: ${reason}` : `Wind backend HTTP ${response.status}`);
+      if (response.status === 429 || /limit|rate/i.test(reason)) err.code = 'RATE_LIMIT';
+      throw err;
+    }
+
+    const payload = await response.json();
+    const rows = Array.isArray(payload?.rows) ? payload.rows : [];
+    const expected = grid.rows * grid.cols;
+    if (rows.length < expected) throw new Error(`Wind API returned ${rows.length}/${expected} points`);
+    pushWindLog(`${tag} request success: ${rows.length} points (${payload.provider || 'unknown'}${payload.cached ? ', cache' : ''})`);
+    return rows;
+  } catch (err) {
+    const msg = err?.name === 'AbortError' ? `timeout after ${WIND_FETCH_TIMEOUT_MS}ms` : (err?.message || String(err));
+    pushWindLog(`${tag} request failed: ${msg}`, 'warn');
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function fetchWindData() {
+  if (windFetching) return;
+  if (Date.now() < windNextFetchAt) return;
+  if (windLastFetchedAt && Date.now() - windLastFetchedAt < WIND_MIN_FETCH_INTERVAL_MS) return;
+  windFetching = true;
+  pushWindLog('fetch started');
+
+  try {
+    let grid = buildWindRequestGrid(map.getBounds(), WIND_GRID_ROWS, WIND_GRID_COLS);
+    const rows = await requestWindRows(grid, 'primary');
+
+    const expected = grid.rows * grid.cols;
+
+    const vectors = [];
+    let validCount = 0;
+    let speedSum = 0;
+    let maxSpeed = 0;
+    let meanU = 0;
+    let meanV = 0;
+
+    for (let i = 0; i < expected; i += 1) {
+      const current = rows[i]?.current;
+      const speed = Number(current?.wind_speed_10m);
+      const direction = Number(current?.wind_direction_10m);
+
+      if (!Number.isFinite(speed) || !Number.isFinite(direction)) {
+        vectors.push({ u: 0, v: 0, speed: 0 });
+        continue;
+      }
+
+      const { u, v } = directionToVector(speed, direction);
+      vectors.push({ u, v, speed });
+      validCount += 1;
+      speedSum += speed;
+      maxSpeed = Math.max(maxSpeed, speed);
+      meanU += u;
+      meanV += v;
+    }
+
+    if (!validCount) throw new Error('Wind API returned no valid vectors');
+
+    windField = {
+      ...grid,
+      vectors,
+      avgSpeed: speedSum / validCount,
+      maxSpeed,
+      meanU: meanU / validCount,
+      meanV: meanV / validCount,
+      updatedAt: rows.find(r => r?.current?.time)?.current?.time || new Date().toISOString()
+    };
+    windLastFetchedAt = Date.now();
+    windRetryBackoffMs = 15000;
+    windNextFetchAt = windLastFetchedAt + WIND_MIN_FETCH_INTERVAL_MS;
+    updateWindHudData();
+    pushWindLog(`field updated avg ${windField.avgSpeed.toFixed(1)} mph, max ${windField.maxSpeed.toFixed(1)} mph`);
+  } catch (err) {
+    pushWindLog(`fetch failed: ${err?.message || String(err)}`, 'error');
+    const isRateLimit = err?.code === 'RATE_LIMIT' || /limit exceeded/i.test(err?.message || '');
+    if (isRateLimit) {
+      windRetryBackoffMs = WIND_RATE_LIMIT_BACKOFF_MS;
+      pushWindLog(`rate-limited, next retry in ${Math.round(WIND_RATE_LIMIT_BACKOFF_MS / 60000)} min`, 'warn');
+      windNextFetchAt = Date.now() + WIND_RATE_LIMIT_BACKOFF_MS;
+      if (!windField) setFallbackWindField();
+    }
+    if (Date.now() - windLastErrorToastAt > 20000) {
+      showToast(
+        isRateLimit
+          ? 'Wind API rate-limited, using cached/fallback data.'
+          : (windField ? 'Live wind delayed, using recent data.' : 'Live wind request failed, retrying...')
+      );
+      windLastErrorToastAt = Date.now();
+    }
+    if (overlayState.wind) {
+      scheduleWindFetch(windRetryBackoffMs);
+      if (!isRateLimit) windRetryBackoffMs = Math.min(windRetryBackoffMs * 2, 120000);
+    }
+  } finally {
+    windFetching = false;
+  }
+}
+
+function animateWind(now = 0) {
+  if (!overlayState.wind) {
+    windAnimationId = null;
+    return;
+  }
+
+  if (now - windLastFrameTs < (1000 / WIND_TARGET_FPS)) {
+    windAnimationId = requestAnimationFrame(animateWind);
+    return;
+  }
+  windLastFrameTs = now;
+
+  const size = map.getSize();
+  const activeBounds = map.getBounds().pad(0.12);
+
+  windCtx.globalCompositeOperation = 'destination-in';
+  windCtx.fillStyle = `rgba(0, 0, 0, ${WIND_FADE_ALPHA})`;
+  windCtx.fillRect(0, 0, size.x, size.y);
+  windCtx.globalCompositeOperation = 'source-over';
+
+  const segmentsByBucket = WIND_BUCKETS.map(() => []);
+
+  for (const particle of windParticles) {
+    particle.age += 1;
+    if (particle.age > particle.ttl) {
+      resetWindParticle(particle);
+      continue;
+    }
+
+    const currentLatLng = L.latLng(particle.lat, particle.lng);
+    if (!activeBounds.contains(currentLatLng)) {
+      resetWindParticle(particle);
+      continue;
+    }
+
+    const currentPoint = map.latLngToContainerPoint(currentLatLng);
+    const wind = sampleWind(particle.lat, particle.lng);
+    if (!wind || wind.speed < 0.4) {
+      resetWindParticle(particle);
+      continue;
+    }
+
+    // RK2 integration + inertia smoothing for more natural streamline motion.
+    const speedScale = WIND_SPEED_FACTOR * (0.55 + Math.min(1.9, wind.speed / 10));
+    const k1x = wind.u * speedScale;
+    const k1y = -wind.v * speedScale;
+    const midPoint = L.point(currentPoint.x + (k1x * 0.5), currentPoint.y + (k1y * 0.5));
+    const midLatLng = map.containerPointToLatLng(midPoint);
+    const midWind = sampleWind(midLatLng.lat, midLatLng.lng) || wind;
+    const midScale = WIND_SPEED_FACTOR * (0.55 + Math.min(1.9, midWind.speed / 10));
+    const k2x = midWind.u * midScale;
+    const k2y = -midWind.v * midScale;
+    particle.vx = (particle.vx * 0.78) + (k2x * 0.22);
+    particle.vy = (particle.vy * 0.78) + (k2y * 0.22);
+
+    const nextPoint = L.point(currentPoint.x + particle.vx, currentPoint.y + particle.vy);
+    if (nextPoint.x < -20 || nextPoint.x > size.x + 20 || nextPoint.y < -20 || nextPoint.y > size.y + 20) {
+      resetWindParticle(particle);
+      continue;
+    }
+
+    const nextLatLng = map.containerPointToLatLng(nextPoint);
+    if (!activeBounds.contains(nextLatLng)) {
+      resetWindParticle(particle);
+      continue;
+    }
+
+    const bucket = speedBucketIndex(midWind.speed);
+    segmentsByBucket[bucket].push(currentPoint.x, currentPoint.y, nextPoint.x, nextPoint.y);
+    particle.lat = nextLatLng.lat;
+    particle.lng = nextLatLng.lng;
+  }
+
+  for (let i = 0; i < WIND_BUCKETS.length; i += 1) {
+    const segments = segmentsByBucket[i];
+    if (!segments.length) continue;
+
+    windCtx.beginPath();
+    for (let j = 0; j < segments.length; j += 4) {
+      windCtx.moveTo(segments[j], segments[j + 1]);
+      windCtx.lineTo(segments[j + 2], segments[j + 3]);
+    }
+    windCtx.strokeStyle = WIND_BUCKETS[i].color;
+    windCtx.lineWidth = WIND_BUCKETS[i].width;
+    windCtx.stroke();
+  }
+
+  if (!windFetching && Date.now() - windLastFetchedAt > WIND_REFRESH_MS) {
+    if (!windFetchTimer) scheduleWindFetch(0);
+  }
+
+  windAnimationId = requestAnimationFrame(animateWind);
+}
+
+function startWindLayer() {
+  windCanvas.classList.add('show');
+  if (!windParticles.length) resetWindParticles();
+  windCtx.clearRect(0, 0, map.getSize().x, map.getSize().y);
+  windLastFrameTs = 0;
+  if (!windAnimationId) windAnimationId = requestAnimationFrame(animateWind);
+  if (!windField || Date.now() - windLastFetchedAt > WIND_REFRESH_MS) scheduleWindFetch(0);
+
+  if (!windRefreshTimer) {
+    windRefreshTimer = setInterval(() => {
+      if (overlayState.wind) fetchWindData();
+    }, WIND_REFRESH_MS);
+  }
+}
+
+function stopWindLayer() {
+  windCanvas.classList.remove('show');
+  if (windAnimationId) {
+    cancelAnimationFrame(windAnimationId);
+    windAnimationId = null;
+  }
+  if (windRefreshTimer) {
+    clearInterval(windRefreshTimer);
+    windRefreshTimer = null;
+  }
+  clearTimeout(windFetchTimer);
+  const size = map.getSize();
+  windCtx.clearRect(0, 0, size.x, size.y);
+  windLastFrameTs = 0;
+}
+
+map.on('resize', resizeWindCanvas);
+window.addEventListener('resize', resizeWindCanvas);
+map.on('moveend', () => {
+  if (overlayState.wind) {
+    scheduleWindFetch(1500);
+  }
+  if (overlayState.aqi) {
+    scheduleAqiFetch();
+  }
+  if (overlayState.fire) {
+    scheduleFireFetch();
+  }
+});
+resizeWindCanvas();
+updateWindHudData();
+
+/* Overlay toggle logic */
+const overlayState = { fire: false, aqi: false, wind: false, satellite: false };
+
+timelineSliderEl.addEventListener('input', () => {
+  const offsetHours = sliderValueToOffsetHours(timelineSliderEl.value);
+  updateTimelineSelectionFromOffset(offsetHours, false);
+});
+
+timelineJumpBtnEl.addEventListener('click', () => {
+  const center = forecastTimelineState.focusedFire?.center;
+  if (!center) return;
+  const zoom = Math.max(map.getZoom(), 10);
+  map.flyTo([center.lat, center.lng], zoom, { duration: 0.8 });
+});
+
+resetTimelineFocus();
+
+function applyFuelOpacityByZoom() {
+  // Keep visual brightness stable across zoom levels.
+  fuelCropsLayer.setOpacity(FUEL_OPACITY.crops);
+  fuelTreesLayer.setOpacity(FUEL_OPACITY.trees);
+  fuelRangelandsLayer.setOpacity(FUEL_OPACITY.rangelands);
+  fuelWetVegLayer.setOpacity(FUEL_OPACITY.wetVeg);
+}
+
+// Default basemap stack: grayscale + roads.
+applyFuelOpacityByZoom();
+
+map.on('zoomend', () => {
+  if (overlayState.satellite) applyFuelOpacityByZoom();
+});
+
+function toggleOverlay(type) {
+  overlayState[type] = !overlayState[type];
+  const active = overlayState[type];
+
+  switch (type) {
+    case 'fire':
+      document.getElementById('btnFire').classList.toggle('active', active);
+      document.getElementById('fireStatus').textContent = active ? 'On' : 'Off';
+      if (active) {
+        startFireLayer();
+      } else {
+        stopFireLayer();
+      }
+      break;
+    case 'aqi':
+      document.getElementById('btnAQI').classList.toggle('active', active);
+      document.getElementById('aqiStatus').textContent = active ? 'On' : 'Off';
+      setAqiVisible(active);
+      break;
+    case 'wind':
+      document.getElementById('btnWind').classList.toggle('active', active);
+      document.getElementById('windStatus').textContent = active ? 'On' : 'Off';
+      if (active) {
+        pushWindLog('wind layer enabled');
+        startWindLayer();
+      } else {
+        pushWindLog('wind layer disabled');
+        stopWindLayer();
+      }
+      updateWindHudVisibility();
+      break;
+    case 'satellite':
+      document.getElementById('btnSat').classList.toggle('active', active);
+      document.getElementById('satStatus').textContent = active ? 'On' : 'Off';
+      if (active) {
+        map.removeLayer(grayBaseLayer);
+        satelliteLayer.addTo(map);
+        applyFuelOpacityByZoom();
+        setFuelLayersVisible(true);
+        showToast('SAT mode: 10m fuel highlight');
+      } else {
+        map.removeLayer(satelliteLayer);
+        setFuelLayersVisible(false);
+        grayBaseLayer.addTo(map);
+      }
+      break;
+  }
+}
+
+// By default: AQI markers hidden, wildfire overlay off
+setAqiVisible(false);
+
+/* Dropdown logic */
+function toggleDropdown(id) {
+  const menu = document.getElementById(id);
+  const wasOpen = menu.classList.contains('show');
+  closeAll();
+  if (!wasOpen) menu.classList.add('show');
+}
+function closeAll() {
+  document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('show'));
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('.dropdown-wrapper')) closeAll();
+});
+
+function selectLang(el, lang) {
+  el.closest('.dropdown-menu').querySelectorAll('a').forEach(a => a.classList.remove('active'));
+  el.classList.add('active');
+  showToast('Language switched to ' + lang);
+  closeAll();
+}
+
+/* Toast */
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+/* Davis city label */
+L.marker([38.5449, -121.7405], {
+  icon: L.divIcon({
+    className: '',
+    html: '<div style="font-size:18px;font-weight:700;color:#333;text-shadow:1px 1px 3px #fff,-1px -1px 3px #fff;white-space:nowrap">Davis</div>',
+    iconSize: [60, 24], iconAnchor: [30, 12]
+  })
+}).addTo(map);
+</script>
+</body>
+</html>
+

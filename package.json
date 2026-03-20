@@ -1,0 +1,9 @@
+{
+  "name": "temp-html-prototype",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Wildfire wind map prototype with backend cache and API fallback",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
